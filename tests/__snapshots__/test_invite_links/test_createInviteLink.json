@@ -1,0 +1,13 @@
+{
+  "ctime": "str",
+  "description": "Link for external partners",
+  "dtable": "Automated Tests",
+  "dtable_id": "int",
+  "expire_date": "str",
+  "has_password": true,
+  "link": "str",
+  "permission": "r",
+  "token": "str",
+  "username": "str",
+  "workspace_id": "int"
+}
