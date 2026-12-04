@@ -5808,7 +5808,9 @@ paths:
       operationId: createInviteLink
       description: >-
         Use this request to generate an invite link for your base. See below for
-        the details for the params.
+        the details for the params. Only the owner of a personal base, or an
+        owner or admin of the group a group base belongs to, can create invite
+        links.
 
 
         In the **response:**
@@ -5825,17 +5827,34 @@ paths:
           multipart/form-data:
             schema:
               type: object
+              required:
+                - table_name
+                - workspace_id
+                - permission
               properties:
                 table_name:
-                  $ref: "#/components/schemas/table_name"
+                  type: string
+                  description: The name of the base.
+                  example: Example
                 workspace_id:
                   $ref: "#/components/schemas/workspace_id"
                 permission:
-                  $ref: "#/components/schemas/permission"
+                  type: string
+                  description: >-
+                    `r` for read only, `rw` for read and write, or the ID of a
+                    custom sharing permission of the base, prefixed with `c-`
+                    (e.g. `c-7`).
+                  example: rw
                 password:
-                  $ref: "#/components/schemas/user_account_password"
+                  type: string
+                  description: Optional password to protect the invite link.
+                  example: "12345678"
                 expire_days:
                   $ref: "#/components/schemas/expire_days"
+                description:
+                  type: string
+                  description: Optional description of the invite link.
+                  example: Link for external partners
       security:
         - AccountTokenAuth: []
       responses:
@@ -5862,18 +5881,45 @@ paths:
                     type: integer
                   expire_date:
                     type: string
+                    description: Empty if the invite link doesn't expire.
                   ctime:
+                    type: string
+                  has_password:
+                    type: boolean
+                  description:
                     type: string
               example:
                 username: 876543216569491ba42905bf1647fd3f@auth.local
                 permission: rw
                 token: 65432148a9074901923d
-                link: https://cloud.seatable.io/dtable/links/65432148a9074901923d/
+                link: https://cloud.seatable.io/dtable/links/65432148a9074901923d
                 dtable: Example
                 dtable_id: 562
                 workspace_id: 2
                 expire_date: "2021-12-10T15:39:34+00:00"
                 ctime: "2021-12-08T15:39:34.460559"
+                has_password: true
+                description: Link for external partners
+        "400":
+          description: Bad Request — invalid permission or password too short.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error_msg:
+                    type: string
+                    example: Permission invalid
+        "404":
+          description: Not Found — base or custom sharing permission not found.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error_msg:
+                    type: string
+                    example: Share permission not found.
   /api/v2.1/dtables/invite-links/{invite_link_token}/:
     delete:
       tags:
