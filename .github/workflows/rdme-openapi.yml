@@ -23,9 +23,11 @@
 name: Publish
 
 on:
-  push:
-    branches:
-      - "v*"
+  # Temporarily disabled
+  # push:
+  #   branches:
+  #     - "v*"
+  workflow_dispatch:
 
 jobs:
   # -----------------------------------------------------------------------
