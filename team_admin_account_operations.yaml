@@ -389,6 +389,9 @@ paths:
                     self_usage: 0
                     quota: -2
                     is_org_admin: true
+                    social_auth:
+                      - provider: oauth2
+                        uid: jasmin@example.com
     post:
       tags:
         - Users
@@ -512,6 +515,10 @@ paths:
                     type: boolean
                   is_org_admin:
                     type: boolean
+                  social_auth:
+                    type: array
+                    items:
+                      type: object
               example:
                 email: "6196ab3dacef4e539ae8da4844b58a1f@auth.local"
                 name: "John Doe"
@@ -524,6 +531,9 @@ paths:
                 is_force_2fa: true
                 is_active: true
                 is_org_admin: false
+                social_auth:
+                  - provider: oauth2
+                    uid: john.doe@example.org
     put:
       tags:
         - Users

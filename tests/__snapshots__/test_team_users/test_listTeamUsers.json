@@ -1,0 +1,25 @@
+{
+  "page": 1,
+  "page_next": false,
+  "per_page": 25,
+  "user_list": [
+    {
+      "avatar_url": "str",
+      "contact_email": "automated-testing-team-admin@seatable.io",
+      "ctime": "str",
+      "email": "str",
+      "id": "int",
+      "id_in_org": "",
+      "is_active": true,
+      "is_org_admin": true,
+      "last_login": "NoneType",
+      "name": "str",
+      "quota": -2,
+      "quota_total": -2,
+      "quota_usage": 0,
+      "self_usage": 0,
+      "social_auth": [],
+      "workspace_id": "int"
+    }
+  ]
+}

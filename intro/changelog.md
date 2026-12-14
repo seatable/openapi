@@ -14,6 +14,12 @@ slug: changelog
 
 Listed below are all the changes to the SeaTable API. Each date corresponds to a new version of SeaTable Server Enterprise Edition. If you’re looking for changes beyond the API, see the SeaTable [Changelog](https://seatable.com/changelog) or check out the [SeaTable Blog](https://seatable.com/blog) for detailed release notes.
 
+## Version 7.1
+
+> 👍 Other changes
+>
+> - [List Users](/reference/listteamusers-1) (Team Admin) and [Get User](/reference/getuser-1) (Team Admin): Responses now include a `social_auth` field listing the user's linked single sign-on accounts (`provider` and `uid`).
+
 ## Version 7.0
 
 > 📘 New requests
