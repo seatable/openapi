@@ -473,6 +473,11 @@ components:
     contact_email:
       type: string
       description: The contact email address of the user.
+    phone:
+      type: string
+      description: >-
+        The phone number of the user. Only 11-digit mobile numbers starting
+        with `1` (mainland China format) are accepted.
     id_in_org:
       type: string
       description: >-
@@ -775,6 +780,12 @@ paths:
                   $ref: "#/components/schemas/is_staff"
                 is_active:
                   $ref: "#/components/schemas/is_active"
+                login_id:
+                  $ref: "#/components/schemas/login_id"
+                id_in_org:
+                  $ref: "#/components/schemas/id_in_org"
+                phone:
+                  $ref: "#/components/schemas/phone"
       security:
         - AccountTokenAuth: []
       responses:
@@ -914,6 +925,8 @@ paths:
                   $ref: "#/components/schemas/contact_email"
                 id_in_org:
                   $ref: "#/components/schemas/id_in_org"
+                phone:
+                  $ref: "#/components/schemas/phone"
                 unit:
                   $ref: "#/components/schemas/unit"
                 password:
@@ -1365,7 +1378,9 @@ paths:
 
         - `password` as their initial login password;
 
-        - Optionally, also define their display name, role, and quota.
+        - Optionally, also define their ID, display name, role, space quota,
+        row quota, admin status (`is_staff`), active status (`is_active`) and
+        login ID.
             
 
         An example user list Excel file looks like this:

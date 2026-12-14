@@ -19,6 +19,11 @@ Listed below are all the changes to the SeaTable API. Each date corresponds to a
 > 👍 Other changes
 >
 > - [List Users](/reference/listteamusers-1) (Team Admin) and [Get User](/reference/getuser-1) (Team Admin): Responses now include a `social_auth` field listing the user's linked single sign-on accounts (`provider` and `uid`).
+> - [Add New User](/reference/addnewuser) (System Admin): New options `login_id`, `id_in_org` and `phone` were added. Previously these values were ignored when creating a user.
+> - [Update User](/reference/updateuser) (System Admin): Passing an empty string for `login_id` or `phone` now clears the value.
+> - [Import Users](/reference/importusers) (System Admin): The Excel file now supports the optional columns `Is staff`, `Is active` and `Login ID`.
+> - [Add User](/reference/adduser) (Team Admin): New options `is_staff` and `id_in_org` were added.
+> - [Update User](/reference/updateuser-1) (Team Admin): New option `password` was added.
 
 ## Version 7.0
 

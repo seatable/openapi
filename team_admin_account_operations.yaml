@@ -428,6 +428,10 @@ paths:
                   $ref: "#/components/schemas/team_admin_password"
                 with_workspace:
                   $ref: "#/components/schemas/team_admin_with_workspace"
+                is_staff:
+                  $ref: "#/components/schemas/team_admin_is_staff"
+                id_in_org:
+                  $ref: "#/components/schemas/team_admin_id_in_org"
       security:
         - AccountTokenAuth: []
       parameters:
@@ -560,6 +564,8 @@ paths:
                   $ref: "#/components/schemas/team_admin_quota_total"
                 id_in_org:
                   $ref: "#/components/schemas/team_admin_id_in_org"
+                password:
+                  $ref: "#/components/schemas/team_admin_password"
       security:
         - AccountTokenAuth: []
       parameters:
