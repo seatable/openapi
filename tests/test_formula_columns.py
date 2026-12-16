@@ -1,5 +1,6 @@
 import json
 import pytest
+import requests
 import socketio
 from conftest import BASE_URL, Base, base_operations_schema
 from schemathesis import Case
@@ -132,3 +133,40 @@ def test_updateColumn_formula_result_type_change(base: Base):
     row = _get_only_row(base, table_name)
     assert row['type'] == 'hello'
     assert row['dependent'] == 'hello'
+
+
+@pytest.mark.xfail(
+    reason="createTable does not determine the result_type of formula columns (unlike insertColumn): "
+           "it is missing from the column data and T() returns ''",
+)
+def test_createTable_formula_result_type(base: Base):
+    table_name = 'test_createTable_formula_result_type'
+    create_table(base, table_name, [
+        {'column_name': 'name', 'column_type': 'text'},
+        {'column_name': 'type', 'column_type': 'formula', 'column_data': {'formula': '{name}'}},
+        {'column_name': 'dependent', 'column_type': 'formula', 'column_data': {'formula': 'T({type})'}},
+    ])
+    append_rows(base, table_name, [{'name': 'hello'}])
+
+    row = _get_only_row(base, table_name)
+    assert row['type'] == 'hello'
+    assert row['dependent'] == 'hello'
+
+
+@pytest.mark.xfail(reason="createTable accepts invalid formulas (unlike insertColumn) and creates a column that returns null")
+def test_createTable_invalid_formula_returns_400(base: Base):
+    # Plain requests since the spec does not document a 400 for createTable:
+    # the conformance hook would reject the response once the server returns it
+    response = requests.post(
+        f'{BASE_URL}/api-gateway/api/v2/dtables/{base.uuid}/tables/',
+        headers={'Authorization': f'Bearer {base.token}'},
+        json={
+            'table_name': 'test_createTable_invalid_formula',
+            'columns': [
+                {'column_name': 'name', 'column_type': 'text'},
+                {'column_name': 'invalid', 'column_type': 'formula', 'column_data': {'formula': 'nonsense({nope}'}},
+            ],
+        },
+    )
+
+    assert response.status_code == 400
