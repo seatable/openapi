@@ -5,3 +5,4 @@ pytest-icdiff>=0.9
 pytest-subtests>=0.7
 requests>=2.32
 python-socketio[client]>=5.11
+openpyxl>=3.1
