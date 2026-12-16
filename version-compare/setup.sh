@@ -194,5 +194,24 @@ API_THROTTLE_RATES = {
 }
 SETTINGS
 
+# TEMPORARY: The 7.1.0 init SQL doesn't create seadb_database_shares, although
+# dtable-web uses it (model SeaDBDatabaseShare). Without it, deleting groups and
+# departments returns 500. Remove once the image creates the table itself.
+echo "Creating missing seadb_database_shares table..."
+docker exec -i mariadb mariadb -uroot -pseatable dtable_db <<'SQL'
+CREATE TABLE IF NOT EXISTS seadb_database_shares (
+  id int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  database_uuid varchar(32) NOT NULL,
+  recipient_type varchar(10) NOT NULL,
+  recipient_id varchar(255) NOT NULL,
+  permission varchar(2) NOT NULL,
+  created_by varchar(255) NOT NULL,
+  created_at datetime(6) NOT NULL,
+  updated_at datetime(6) NOT NULL,
+  UNIQUE KEY seadb_database_shares_uniq (database_uuid, recipient_type, recipient_id),
+  KEY seadb_share_recipient_idx (recipient_type, recipient_id)
+) ENGINE=InnoDB;
+SQL
+
 echo "Restarting SeaTable to apply settings..."
 docker exec seatable-server /templates/seatable.sh restart
