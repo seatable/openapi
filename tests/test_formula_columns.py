@@ -170,3 +170,23 @@ def test_createTable_invalid_formula_returns_400(base: Base):
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize('name, date, formula, expected', [
+    ('minus', '2024-04-01', '{date} - 1', '2024-03-31T00:00:00+01:00'),
+    ('plus', '2024-10-27', '{date} + 1', '2024-10-28T00:00:00+01:00'),
+    ('dateAdd-minus', '2024-04-01', "dateAdd({date}, -1, 'days')", '2024-03-31T00:00:00+01:00'),
+    ('dateAdd-plus', '2024-10-27', "dateAdd({date}, 1, 'days')", '2024-10-28T00:00:00+01:00'),
+], ids=['minus', 'plus', 'dateAdd-minus', 'dateAdd-plus'])
+def test_formula_date_across_dst_change(base: Base, name: str, date: str, formula: str, expected: str):
+    """
+    Ensures that the API returns the correct value: adding/subtracting 1 means one calendar day, not 24 hours
+    (in Europe/Berlin, 2024-03-31 only had 23 hours and 2024-10-27 had 25 hours).
+    """
+    table_name = f'test_formula_date_dst_{name}'
+    create_table(base, table_name, [{'column_name': 'date', 'column_type': 'date', 'column_data': {'format': 'YYYY-MM-DD'}}])
+    append_rows(base, table_name, [{'date': date}])
+    _insert_formula_column(base, table_name, 'result', formula)
+
+    row = _get_only_row(base, table_name)
+    assert row['result'] == expected
