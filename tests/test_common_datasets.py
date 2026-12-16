@@ -1,7 +1,7 @@
 import time
 import pytest
 import requests
-from conftest import BASE_URL, Base, Secret, user_account_operations
+from conftest import BASE_URL, Base, Secret, USES_GO_DTABLE_SERVER, base_operations_schema, user_account_operations
 from schemathesis import Case
 
 from test_formula_columns import _create_linked_tables, _get_only_row, _get_table, _insert_formula_column
@@ -68,3 +68,48 @@ def test_importCommonDataset_formula_with_linked_select_columns(base: Base, acco
     # Works for text ('option-1, option-2') as well as multiple-select columns (['option-1', 'option-2'])
     assert 'option-1' in row['formula-multiple-select']
     assert 'option-2' in row['formula-multiple-select']
+
+
+XFAIL_JS_LINK_FORMULA = pytest.mark.xfail(
+    not USES_GO_DTABLE_SERVER,
+    raises=AssertionError,
+    reason="insertColumn (JS dtable-server) does not store the array_type of link-formula columns: common dataset sync "
+           "creates a text column containing only the first option ID",
+)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('formula, column_parameter, column_data', [
+    pytest.param('lookup', 'level1_linked_column', {}, marks=XFAIL_JS_LINK_FORMULA),
+    pytest.param('findmax', 'searched_column', {'comparison_column': 'name'}, marks=XFAIL_JS_LINK_FORMULA),
+    pytest.param('findmin', 'searched_column', {'comparison_column': 'name'}, marks=XFAIL_JS_LINK_FORMULA),
+    pytest.param('rollup', 'summary_column', {'summary_method': 'concatenate'}),
+], ids=['lookup', 'findmax', 'findmin', 'rollup'])
+def test_importCommonDataset_link_formula_with_select_columns(
+    base: Base, account_token: Secret, formula: str, column_parameter: str, column_data: dict,
+):
+    table_name = f'test_dataset_{formula}_source'
+    dataset_name = f'test_dataset_{formula}'
+    _create_linked_tables(base, table_name, linked_table_name=f'test_dataset_{formula}_linked')
+    for column_name in ('single-select', 'multiple-select'):
+        body = {
+            'table_name': table_name,
+            'column_name': column_name,
+            'column_type': 'link-formula',
+            'column_data': {'formula': formula, 'link_column': 'link', column_parameter: column_name, **column_data},
+        }
+        case: Case = base_operations_schema.find_operation_by_id('insertColumn').Case(
+            path_parameters={'base_uuid': base.uuid},
+            headers={'Authorization': f'Bearer {base.token}'},
+            body=body,
+        )
+        response = case.call()
+        assert response.status_code == 200
+
+    _publish_and_import_dataset(base, account_token, table_name, dataset_name)
+
+    row = _get_only_row(base, dataset_name)
+    assert row['single-select'] == 'option-1'
+    # Works for text ('option-1, option-2') as well as multiple-select columns (['option-1', 'option-2'])
+    assert 'option-1' in row['multiple-select']
+    assert 'option-2' in row['multiple-select']
