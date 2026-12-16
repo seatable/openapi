@@ -52,6 +52,49 @@ def _get_only_row(base: Base, table_name: str) -> dict:
     return rows[0]
 
 
+def _create_linked_tables(base: Base, table_name: str, linked_table_name: str):
+    """Create two tables with one row each, linked via the column "link"."""
+    options = [
+        {'id': '583774', 'name': 'option-1', 'color': '#9860E5', 'textColor': '#000000'},
+        {'id': '585996', 'name': 'option-2', 'color': '#89D2EA', 'textColor': '#000000'},
+    ]
+    create_table(base, linked_table_name, [
+        {'column_name': 'name', 'column_type': 'text'},
+        {'column_name': 'single-select', 'column_type': 'single-select', 'column_data': {'options': options}},
+        {'column_name': 'multiple-select', 'column_type': 'multiple-select', 'column_data': {'options': options}},
+    ])
+    create_table(base, table_name, [{'column_name': 'name', 'column_type': 'text'}])
+
+    linked_row_ids = append_rows(base, linked_table_name, [
+        {'name': 'linked', 'single-select': 'option-1', 'multiple-select': ['option-1', 'option-2']},
+    ])
+    row_ids = append_rows(base, table_name, [{'name': 'source'}])
+
+    path_parameters = {'base_uuid': base.uuid}
+    headers = {'Authorization': f'Bearer {base.token}'}
+    body = {
+        'table_name': table_name,
+        'column_name': 'link',
+        'column_type': 'link',
+        'column_data': {'table': table_name, 'other_table': linked_table_name},
+    }
+    case: Case = base_operations_schema.find_operation_by_id('insertColumn') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+    body = {
+        'table_id': _get_table(base, table_name)['_id'],
+        'other_table_id': _get_table(base, linked_table_name)['_id'],
+        'link_id': response.json()['data']['link_id'],
+        'other_rows_ids_map': {row_ids[0]: linked_row_ids},
+    }
+    case: Case = base_operations_schema.find_operation_by_id('createRowLink') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+
 def _send_operation(base: Base, operation: dict):
     """Apply an operation via the websocket, like the web UI does."""
     with socketio.SimpleClient() as client:
@@ -190,3 +233,23 @@ def test_formula_date_across_dst_change(base: Base, name: str, date: str, formul
 
     row = _get_only_row(base, table_name)
     assert row['result'] == expected
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="Formulas return option IDs instead of names if a linked select column is used inside if()",
+)
+@pytest.mark.parametrize('column_name, expected', [
+    ('single-select', ['option-1']),
+    ('multiple-select', ['option-1', 'option-2']),
+], ids=['single-select', 'multiple-select'])
+def test_formula_if_with_linked_select_column(base: Base, column_name: str, expected: list[str]):
+    table_name = f'test_formula_if_{column_name}'
+    _create_linked_tables(base, table_name, linked_table_name=f'{table_name}_linked')
+    _insert_formula_column(base, table_name, 'direct', f'{{link.{column_name}}}')
+    _insert_formula_column(base, table_name, 'if', f'if(true(), {{link.{column_name}}})')
+
+    row = _get_only_row(base, table_name)
+    assert row['direct'] == expected
+    # Works for lists (['option-1', 'option-2']) as well as text ('option-1, option-2')
+    assert all(name in row['if'] for name in expected), row['if']
