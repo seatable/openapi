@@ -5,7 +5,7 @@ from conftest import BASE_URL, Base, Secret, USES_GO_DTABLE_SERVER, base_operati
 from schemathesis import Case
 
 from test_base_operations import append_rows, create_table
-from test_formula_columns import _create_linked_tables, _get_only_row, _get_table, _insert_formula_column, _send_operation
+from test_formula_columns import _create_linked_tables, _get_only_row, _get_table, _insert_formula_column
 
 
 def _publish_and_import_dataset(base: Base, account_token: Secret, table_name: str, dataset_name: str):
@@ -117,16 +117,23 @@ def test_importCommonDataset_link_formula_with_select_columns(
 
 
 def _format_as_duration(base: Base, table_name: str, column_name: str):
-    """Format a numeric formula or link-formula column as duration, like the web UI does."""
-    table = _get_table(base, table_name)
-    column = next(c for c in table['columns'] if c['name'] == column_name)
-    _send_operation(base, {
-        'op_type': 'modify_column_data',
-        'table_id': table['_id'],
-        'column_key': column['key'],
+    """Format a numeric formula or link-formula column as duration."""
+    column = next(c for c in _get_table(base, table_name)['columns'] if c['name'] == column_name)
+    # modify_column_type replaces the column data, so the existing data must be sent as well
+    body = {
+        'op_type': 'modify_column_type',
+        'table_name': table_name,
+        'column': column_name,
+        'new_column_type': column['type'],
         'column_data': {**column['data'], 'format': 'duration', 'duration_format': 'h:mm'},
-        'old_column_data': column['data'],
-    })
+    }
+    case: Case = base_operations_schema.find_operation_by_id('updateColumn').Case(
+        path_parameters={'base_uuid': base.uuid},
+        headers={'Authorization': f'Bearer {base.token}'},
+        body=body,
+    )
+    response = case.call()
+    assert response.status_code == 200
 
 
 @pytest.mark.slow
@@ -208,7 +215,7 @@ def test_importCommonDataset_rollup_of_duration_column(base: Base, account_token
     response = case.call()
     assert response.status_code == 200
 
-    # The web UI stores the format of the summarized column, insertColumn does not
+    # insertColumn ignores format settings of link-formula columns
     _format_as_duration(base, table_name, 'duration-sum')
 
     _publish_and_import_dataset(base, account_token, table_name, dataset_name)
