@@ -6,6 +6,7 @@ from syrupy.filters import props
 from syrupy.matchers import path_type
 
 from test_base_operations import create_table, append_rows
+from test_formula_columns import _get_table
 
 
 SIMPLE_COLUMNS = [
@@ -71,6 +72,24 @@ def test_createView(base: Base, snapshot_json: SnapshotAssertion):
     assert snapshot_json(exclude=EXCLUDED_PROPS, matcher=matcher) == data
 
 
+def test_createView_hidden_columns(base: Base):
+    table_name = 'test_createView_hidden_columns'
+    create_table(base, table_name, SIMPLE_COLUMNS)
+    column_key = next(c['key'] for c in _get_table(base, table_name)['columns'] if c['name'] == 'number')
+
+    path_parameters = {'base_uuid': base.uuid}
+    query = {'table_name': table_name}
+    headers = {'Authorization': f'Bearer {base.token}'}
+    body = {'name': 'Hidden Columns View', 'type': 'table', 'hidden_columns': [column_key]}
+
+    case: Case = base_operations_schema.find_operation_by_id('createView') \
+        .Case(path_parameters=path_parameters, query=query, body=body, headers=headers)
+    response = case.call()
+
+    assert response.status_code == 200
+    assert response.json()['hidden_columns'] == [column_key]
+
+
 def test_getView(base: Base, snapshot_json: SnapshotAssertion):
     table_name = 'test_getView'
     create_table(base, table_name, SIMPLE_COLUMNS)
@@ -124,6 +143,31 @@ def test_updateView(base: Base):
 
     data = response.json()
     assert data['name'] == 'Renamed View'
+
+
+def test_updateView_hidden_columns(base: Base):
+    table_name = 'test_updateView_hidden_columns'
+    create_table(base, table_name, SIMPLE_COLUMNS)
+    column_key = next(c['key'] for c in _get_table(base, table_name)['columns'] if c['name'] == 'number')
+
+    path_parameters = {'base_uuid': base.uuid, 'view_name': 'Default View'}
+    query = {'table_name': table_name}
+    headers = {'Authorization': f'Bearer {base.token}'}
+    body = {'hidden_columns': [column_key]}
+
+    case: Case = base_operations_schema.find_operation_by_id('updateView') \
+        .Case(path_parameters=path_parameters, query=query, body=body, headers=headers)
+    response = case.call()
+
+    assert response.status_code == 200
+    assert response.json()['hidden_columns'] == [column_key]
+
+    case: Case = base_operations_schema.find_operation_by_id('getView') \
+        .Case(path_parameters=path_parameters, query=query, headers=headers)
+    response = case.call()
+
+    assert response.status_code == 200
+    assert response.json()['hidden_columns'] == [column_key]
 
 
 def test_deleteView(base: Base):

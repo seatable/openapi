@@ -729,6 +729,8 @@ components:
           enum: ["", "table", "archive"]
         is_locked:
           type: boolean
+        hidden_columns:
+          $ref: "#/components/schemas/hidden_columns"
       required:
         - name
         - type
@@ -3372,9 +3374,7 @@ paths:
                   colorbys:
                     type: object
                   hidden_columns:
-                    type: array
-                    items:
-                      type: object
+                    $ref: "#/components/schemas/hidden_columns"
                   rows:
                     type: array
                     items:
@@ -3465,9 +3465,7 @@ paths:
                   colorbys:
                     type: object
                   hidden_columns:
-                    type: array
-                    items:
-                      type: object
+                    $ref: "#/components/schemas/hidden_columns"
                   rows:
                     type: array
                     items:
@@ -3571,9 +3569,7 @@ paths:
                   colorbys:
                     type: object
                   hidden_columns:
-                    type: array
-                    items:
-                      type: object
+                    $ref: "#/components/schemas/hidden_columns"
                   rows:
                     type: array
                     items:
