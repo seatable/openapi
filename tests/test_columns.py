@@ -5,7 +5,8 @@ from syrupy.assertion import SnapshotAssertion
 from syrupy.filters import paths
 from syrupy.matchers import path_type
 
-from test_base_operations import create_table, COLUMNS
+from test_base_operations import append_rows, create_table, COLUMNS
+from test_formula_columns import _get_only_row, _get_table
 
 # Go dtable-server returns these properties, the JS dtable-server doesn't
 LIST_COLUMNS_EXCLUDED_PATHS = paths(
@@ -271,6 +272,86 @@ def test_updateColumn_freeze(base: Base):
     response = case.call()
 
     assert response.status_code == 200
+
+
+def test_updateColumn_modify_column_type_link_formula_format(base: Base):
+    table_name = 'test_updateColumn_lf_format'
+    linked_table_name = 'test_updateColumn_lf_format_linked'
+    create_table(base, linked_table_name, [
+        {'column_name': 'name', 'column_type': 'text'},
+        {
+            'column_name': 'duration',
+            'column_type': 'duration',
+            'column_data': {'format': 'duration', 'duration_format': 'h:mm'},
+        },
+    ])
+    create_table(base, table_name, [{'column_name': 'name', 'column_type': 'text'}])
+    linked_row_ids = append_rows(base, linked_table_name, [
+        {'name': 'linked-1', 'duration': 3600},
+        {'name': 'linked-2', 'duration': 1800},
+    ])
+    row_ids = append_rows(base, table_name, [{'name': 'source'}])
+
+    path_parameters = {'base_uuid': base.uuid}
+    headers = {'Authorization': f'Bearer {base.token}'}
+    body = {
+        'table_name': table_name,
+        'column_name': 'link',
+        'column_type': 'link',
+        'column_data': {'table': table_name, 'other_table': linked_table_name},
+    }
+    case: Case = base_operations_schema.find_operation_by_id('insertColumn') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+    body = {
+        'table_id': _get_table(base, table_name)['_id'],
+        'other_table_id': _get_table(base, linked_table_name)['_id'],
+        'link_id': response.json()['data']['link_id'],
+        'other_rows_ids_map': {row_ids[0]: linked_row_ids},
+    }
+    case: Case = base_operations_schema.find_operation_by_id('createRowLink') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+    body = {
+        'table_name': table_name,
+        'column_name': 'duration-sum',
+        'column_type': 'link-formula',
+        'column_data': {
+            'formula': 'rollup',
+            'link_column': 'link',
+            'summary_column': 'duration',
+            'summary_method': 'sum',
+        },
+    }
+    case: Case = base_operations_schema.find_operation_by_id('insertColumn') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+    old_column_data = response.json()['data']
+
+    # modify_column_type replaces the column data, so the existing data must be sent as well
+    new_column_data = {**old_column_data, 'format': 'duration', 'duration_format': 'h:mm'}
+    body = {
+        'op_type': 'modify_column_type',
+        'table_name': table_name,
+        'column': 'duration-sum',
+        'new_column_type': 'link-formula',
+        'column_data': new_column_data,
+    }
+    case: Case = base_operations_schema.find_operation_by_id('updateColumn') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+    column = next(c for c in _get_table(base, table_name)['columns'] if c['name'] == 'duration-sum')
+    assert column['type'] == 'link-formula'
+    assert column['data'] == new_column_data
+    # Durations are stored in seconds: 1:00 + 0:30
+    assert _get_only_row(base, table_name)['duration-sum'] == 5400
 
 
 @pytest.mark.xfail(reason="appendColumns does not work with link-formula columns")
