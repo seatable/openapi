@@ -4,7 +4,8 @@ import requests
 from conftest import BASE_URL, Base, Secret, USES_GO_DTABLE_SERVER, base_operations_schema, user_account_operations
 from schemathesis import Case
 
-from test_formula_columns import _create_linked_tables, _get_only_row, _get_table, _insert_formula_column
+from test_base_operations import append_rows, create_table
+from test_formula_columns import _create_linked_tables, _get_only_row, _get_table, _insert_formula_column, _send_operation
 
 
 def _publish_and_import_dataset(base: Base, account_token: Secret, table_name: str, dataset_name: str):
@@ -113,3 +114,105 @@ def test_importCommonDataset_link_formula_with_select_columns(
     # Works for text ('option-1, option-2') as well as multiple-select columns (['option-1', 'option-2'])
     assert 'option-1' in row['multiple-select']
     assert 'option-2' in row['multiple-select']
+
+
+def _format_as_duration(base: Base, table_name: str, column_name: str):
+    """Format a numeric formula or link-formula column as duration, like the web UI does."""
+    table = _get_table(base, table_name)
+    column = next(c for c in table['columns'] if c['name'] == column_name)
+    _send_operation(base, {
+        'op_type': 'modify_column_data',
+        'table_id': table['_id'],
+        'column_key': column['key'],
+        'column_data': {**column['data'], 'format': 'duration', 'duration_format': 'h:mm'},
+        'old_column_data': column['data'],
+    })
+
+
+@pytest.mark.slow
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="Common dataset sync creates a number column with format 'duration' for a rollup (sum) of a duration "
+           "column, which dtable-server rejects ('column ... type number data ... invalid')",
+)
+@pytest.mark.parametrize('summarized_column_type', ['duration', 'formula'])
+def test_importCommonDataset_rollup_of_duration_column(base: Base, account_token: Secret, summarized_column_type: str):
+    table_name = f'test_dataset_duration_{summarized_column_type}_source'
+    linked_table_name = f'test_dataset_duration_{summarized_column_type}_linked'
+    dataset_name = f'test_dataset_duration_{summarized_column_type}'
+    if summarized_column_type == 'duration':
+        create_table(base, linked_table_name, [
+            {'column_name': 'name', 'column_type': 'text'},
+            {
+                'column_name': 'duration',
+                'column_type': 'duration',
+                'column_data': {'format': 'duration', 'duration_format': 'h:mm'},
+            },
+        ])
+        linked_row_ids = append_rows(base, linked_table_name, [
+            {'name': 'linked-1', 'duration': 3600},
+            {'name': 'linked-2', 'duration': 1800},
+        ])
+    else:
+        create_table(base, linked_table_name, [
+            {'column_name': 'name', 'column_type': 'text'},
+            {'column_name': 'start', 'column_type': 'date', 'column_data': {'format': 'YYYY-MM-DD HH:mm'}},
+            {'column_name': 'end', 'column_type': 'date', 'column_data': {'format': 'YYYY-MM-DD HH:mm'}},
+        ])
+        linked_row_ids = append_rows(base, linked_table_name, [
+            {'name': 'linked-1', 'start': '2026-01-01 10:00', 'end': '2026-01-01 11:00'},
+            {'name': 'linked-2', 'start': '2026-01-01 10:00', 'end': '2026-01-01 10:30'},
+        ])
+        _insert_formula_column(base, linked_table_name, 'duration', 'dateDif({start}, {end}, "S")')
+        _format_as_duration(base, linked_table_name, 'duration')
+    create_table(base, table_name, [{'column_name': 'name', 'column_type': 'text'}])
+    row_ids = append_rows(base, table_name, [{'name': 'source'}])
+
+    path_parameters = {'base_uuid': base.uuid}
+    headers = {'Authorization': f'Bearer {base.token}'}
+    body = {
+        'table_name': table_name,
+        'column_name': 'link',
+        'column_type': 'link',
+        'column_data': {'table': table_name, 'other_table': linked_table_name},
+    }
+    case: Case = base_operations_schema.find_operation_by_id('insertColumn') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+    body = {
+        'table_id': _get_table(base, table_name)['_id'],
+        'other_table_id': _get_table(base, linked_table_name)['_id'],
+        'link_id': response.json()['data']['link_id'],
+        'other_rows_ids_map': {row_ids[0]: linked_row_ids},
+    }
+    case: Case = base_operations_schema.find_operation_by_id('createRowLink') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+    body = {
+        'table_name': table_name,
+        'column_name': 'duration-sum',
+        'column_type': 'link-formula',
+        'column_data': {
+            'formula': 'rollup',
+            'link_column': 'link',
+            'summary_column': 'duration',
+            'summary_method': 'sum',
+        },
+    }
+    case: Case = base_operations_schema.find_operation_by_id('insertColumn') \
+        .Case(path_parameters=path_parameters, headers=headers, body=body)
+    response = case.call()
+    assert response.status_code == 200
+
+    # The web UI stores the format of the summarized column, insertColumn does not
+    _format_as_duration(base, table_name, 'duration-sum')
+
+    _publish_and_import_dataset(base, account_token, table_name, dataset_name)
+
+    row = _get_only_row(base, dataset_name)
+    # Durations are stored in seconds: 1:00 + 0:30
+    assert row.get('duration-sum') == 5400
