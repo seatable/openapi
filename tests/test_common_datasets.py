@@ -223,3 +223,30 @@ def test_importCommonDataset_rollup_of_duration_column(base: Base, account_token
     row = _get_only_row(base, dataset_name)
     # Durations are stored in seconds: 1:00 + 0:30
     assert row.get('duration-sum') == 5400
+
+
+@pytest.mark.slow
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="Common dataset sync creates a number column with format 'number' for a formula column formatted as "
+           "duration: the duration format is lost",
+)
+def test_importCommonDataset_formula_formatted_as_duration(base: Base, account_token: Secret):
+    table_name = 'test_dataset_formatted_formula_source'
+    dataset_name = 'test_dataset_formatted_formula'
+    create_table(base, table_name, [
+        {'column_name': 'name', 'column_type': 'text'},
+        {'column_name': 'start', 'column_type': 'date', 'column_data': {'format': 'YYYY-MM-DD HH:mm'}},
+        {'column_name': 'end', 'column_type': 'date', 'column_data': {'format': 'YYYY-MM-DD HH:mm'}},
+    ])
+    append_rows(base, table_name, [{'name': 'source', 'start': '2026-01-01 10:00', 'end': '2026-01-01 11:30'}])
+    _insert_formula_column(base, table_name, 'duration', 'dateDif({start}, {end}, "S")')
+    _format_as_duration(base, table_name, 'duration')
+
+    _publish_and_import_dataset(base, account_token, table_name, dataset_name)
+
+    column = next(c for c in _get_table(base, dataset_name)['columns'] if c['name'] == 'duration')
+    assert column['type'] == 'duration'
+    assert column['data']['duration_format'] == 'h:mm'
+    # Durations are stored in seconds: 1:30
+    assert _get_only_row(base, dataset_name)['duration'] == 5400
