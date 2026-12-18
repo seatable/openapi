@@ -25,7 +25,7 @@ services:
       - TIME_ZONE=Europe/Berlin
       - INNER_DTABLE_SERVER_URL=http://dtable-server:5000
     volumes:
-      - ./seatable-data:/shared
+      - seatable-data:/shared
       - ./config/seatable-nginx.conf:/etc/nginx/sites-enabled/default
       - type: bind
         source: ./seatable-license.txt
@@ -69,7 +69,7 @@ services:
       - INNER_DTABLE_WEB_SERVICE_URL=http://seatable-server:80
       - INNER_DTABLE_DB_URL=http://seatable-server:7777
     volumes:
-      - ./seatable-data:/shared
+      - seatable-data:/shared
       - type: bind
         source: ./seatable-license.txt
         target: /shared/seatable/seatable-license.txt
@@ -117,3 +117,6 @@ services:
 
 networks:
   backend:
+
+volumes:
+  seatable-data:

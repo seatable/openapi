@@ -108,13 +108,11 @@ jobs:
 
       # --- New version ---
 
-      - name: Clean up seatable-data and write license file
+      - name: Write license file
         working-directory: version-compare
         env:
           SEATABLE_LICENSE: ${{ secrets.SEATABLE_LICENSE }}
-        run: |
-          sudo rm -r seatable-data
-          echo "${SEATABLE_LICENSE}" > seatable-license.txt
+        run: echo "${SEATABLE_LICENSE}" > seatable-license.txt
 
       - name: Start SeaTable ${{ inputs.new_version }}
         working-directory: version-compare
